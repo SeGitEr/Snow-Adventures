@@ -24,6 +24,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix '.test'
+            versionNameSuffix '-TEST'
+        }
         release {
             if (signingPath && signingPassword) signingConfig signingConfigs.stable
             minifyEnabled false

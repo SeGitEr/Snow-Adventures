@@ -1,4 +1,4 @@
-name: Build and publish signed APK
+name: Build test APK
 on:
   push:
     branches: [main]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: snow-adventures-release
+  group: snow-adventures-test
   cancel-in-progress: false
 jobs:
   build:
@@ -17,72 +17,44 @@ jobs:
       APP_VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check prerequisites
-        id: ready
-        env:
-          SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
+      - name: Check game source
         run: |
-          set -euo pipefail
-          if [[ ! -s Snow_Adventures.html || -z "$SIGNING_BUNDLE" ]]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Add Snow_Adventures.html and ANDROID_SIGNING_BUNDLE secret, then run this workflow again."
-            exit 0
-          fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
+          test -s Snow_Adventures.html || { echo "::error::Upload Snow_Adventures.html to the repository root before building."; exit 1; }
+          mkdir -p app/src/main/assets
+          cp Snow_Adventures.html app/src/main/assets/index.html
       - uses: actions/setup-java@v4
-        if: steps.ready.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-        if: steps.ready.outputs.ready == 'true'
-      - if: steps.ready.outputs.ready == 'true'
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.ready.outputs.ready == 'true'
         with:
           gradle-version: '8.9'
-      - name: Restore signing key and build
-        if: steps.ready.outputs.ready == 'true'
-        env:
-          SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
-        run: |
-          set -euo pipefail
-          umask 077
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/snowadventures.p12"
-          export ANDROID_KEYSTORE_PASSWORD="$(printf '%s\n' "$SIGNING_BUNDLE" | head -n 1 | tr -d '\r')"
-          echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
-          printf '%s\n' "$SIGNING_BUNDLE" | tail -n +2 | tr -d '\r\n' | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          mkdir -p app/src/main/assets
-          cp Snow_Adventures.html app/src/main/assets/index.html
-          gradle :app:assembleRelease --no-daemon
-      - name: Verify and package APK
-        if: steps.ready.outputs.ready == 'true'
+      - name: Build debug APK (no secrets)
+        run: gradle :app:assembleDebug --no-daemon
+      - name: Verify APK
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/Snow-Adventures.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/Snow-Adventures.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/Snow-Adventures.apk
-          (cd dist && sha256sum Snow-Adventures.apk > SHA256SUMS.txt)
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Snow-Adventures-TEST.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/Snow-Adventures-TEST.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/Snow-Adventures-TEST.apk
+          unzip -p dist/Snow-Adventures-TEST.apk assets/index.html | cmp Snow_Adventures.html -
+          (cd dist && sha256sum Snow-Adventures-TEST.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
-        if: steps.ready.outputs.ready == 'true'
         with:
-          name: Snow-Adventures-APK
+          name: Snow-Adventures-TEST
           path: dist/
           if-no-files-found: error
-      - name: Publish release
-        if: steps.ready.outputs.ready == 'true'
+      - name: Publish test release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v1.0.${{ github.run_number }}
+          TAG: test-${{ github.run_number }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Snow-Adventures.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/Snow-Adventures-TEST.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/Snow-Adventures.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Снежные приключения $TAG" --notes "Подписанная версия Android. Установите поверх предыдущего выпуска, чтобы сохранить прогресс." --latest
+            gh release create "$TAG" dist/Snow-Adventures-TEST.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Снежные приключения TEST $TAG" --notes "Тестовая версия с отладочной подписью. Не предназначена для постоянного использования. При смене подписи потребуется переустановка." --prerelease
           fi
-      - name: Remove signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/snowadventures.p12"
