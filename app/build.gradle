@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+def signingPath = System.getenv('ANDROID_KEYSTORE_PATH')
+def signingPassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+android {
+    namespace 'ru.snowadventures.game'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ru.snowadventures.game'
+        minSdk 23
+        targetSdk 32
+        versionCode (System.getenv('APP_VERSION_CODE') ?: '1').toInteger()
+        versionName System.getenv('APP_VERSION_NAME') ?: '1.0.1'
+    }
+    signingConfigs {
+        if (signingPath && signingPassword) {
+            stable {
+                storeFile file(signingPath)
+                storeType 'PKCS12'
+                storePassword signingPassword
+                keyAlias 'snowadventures'
+                keyPassword signingPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingPath && signingPassword) signingConfig signingConfigs.stable
+            minifyEnabled false
+        }
+    }
+}
