@@ -15,7 +15,6 @@ jobs:
     env:
       APP_VERSION_CODE: ${{ github.run_number }}
       APP_VERSION_NAME: 1.0.${{ github.run_number }}
-      ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/snowadventures.p12
     steps:
       - uses: actions/checkout@v4
       - name: Check prerequisites
@@ -50,6 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/snowadventures.p12"
           export ANDROID_KEYSTORE_PASSWORD="$(printf '%s\n' "$SIGNING_BUNDLE" | head -n 1 | tr -d '\r')"
           echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
           printf '%s\n' "$SIGNING_BUNDLE" | tail -n +2 | tr -d '\r\n' | base64 --decode > "$ANDROID_KEYSTORE_PATH"
@@ -85,4 +85,4 @@ jobs:
           fi
       - name: Remove signing key
         if: always()
-        run: rm -f "$ANDROID_KEYSTORE_PATH"
+        run: rm -f "$RUNNER_TEMP/snowadventures.p12"
