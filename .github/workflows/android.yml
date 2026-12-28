@@ -14,14 +14,14 @@ jobs:
     timeout-minutes: 30
     env:
       APP_VERSION_CODE: ${{ github.run_number }}
-      APP_VERSION_NAME: 1.0.${{ github.run_number }}
+      APP_VERSION_NAME: 1.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - name: Check game source
         run: |
           test -s Snow_Adventures.html || { echo "::error::Upload Snow_Adventures.html to the repository root before building."; exit 1; }
-          mkdir -p app/src/main/assets
-          cp Snow_Adventures.html app/src/main/assets/index.html
+          python3 tools/build_game.py
+          node --check game-syntax-check.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,7 +47,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk dist/Snow-Adventures-TEST.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/Snow-Adventures-TEST.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/Snow-Adventures-TEST.apk
-          unzip -p dist/Snow-Adventures-TEST.apk assets/index.html | cmp Snow_Adventures.html -
+          unzip -p dist/Snow-Adventures-TEST.apk assets/index.html | cmp app/src/main/assets/index.html -
           (cd dist && sha256sum Snow-Adventures-TEST.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
